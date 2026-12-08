@@ -32,7 +32,13 @@ public:
 	virtual void SetTitle(char *title) = 0;
 	virtual void SetStatusLine(char *status) = 0;
 	virtual void UpdateStatus() = 0;
+#ifdef _LINUX
+	// The Linux console vtable has a PrintRaw slot before Echo.
+	virtual void PrintRaw(char *msg, int len) = 0;
+	virtual void Echo(char *msg, int len = 0) = 0;
+#else
 	virtual void Echo(const char *msg, int len = 0) = 0;
+#endif
 	virtual char *GetLine() = 0;
 	virtual int GetWidth() = 0;
 	virtual void SetVisible(bool visible) = 0;

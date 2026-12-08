@@ -10,11 +10,16 @@
 
 ### Corregido
 
+- **Consola Linux:** se alinea la tabla virtual de la consola dedicada para
+  mostrar el texto completado y calcular el ancho de la lista de sugerencias.
+
 - **Consola:** al decodificar firmas, los escapes hexadecimales incompletos o
   inválidos se conservan como texto literal. Los escapes válidos, incluido
   `\x00`, siguen decodificándose.
 - **Consola:** se descartan sugerencias más cortas que el texto que deben
   completar antes de calcular el sufijo.
+- **Diagnóstico.** La consola identifica la clave de ReceiveTab y distingue
+  un selector ausente o vacío de una firma que dejó de coincidir.
 - **Carga:** se libera la referencia a gamedata si falla su lectura o no se
   puede abrir la biblioteca del servidor dedicado.
 

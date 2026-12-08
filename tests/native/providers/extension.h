@@ -101,6 +101,7 @@ public:
     var=static_cast<type *>(ismm->VInterfaceMatch(ismm->factory(),name)); \
     if(!var) { if(error && maxlen) snprintf(error,maxlen,"Could not find interface: %s",name); return false; }
 #define META_REGCVAR(var) (g_SMAPI->allowRegistration && (var)!=nullptr)
+#define META_CONPRINTF(...) std::printf(__VA_ARGS__)
 inline int registrations=0,unregistrations=0;
 inline void ConVar_Register(int,void *) { ++registrations; }
 inline void ConVar_Unregister() { ++unregistrations; }
