@@ -38,7 +38,8 @@ public:
     void SetTitle(char *) override {}
     void SetStatusLine(char *) override {}
     void UpdateStatus() override {}
-    void Echo(const char *msg,int length=0) override { if(length) output.append(msg,length);else output+=msg; }
+    void PrintRaw(char *, int) override { assert(false && "expected output through Echo"); }
+    void Echo(char *msg,int length=0) override { if(length) output.append(msg,length);else output+=msg; }
     char *GetLine() override { return m_szConsoleText; }
     int GetWidth() override { return width; }
     void SetVisible(bool value) override { m_ConsoleVisible=value; }
@@ -129,12 +130,15 @@ static void LifecycleCases() {
     openFailures=2;assert(!g_AutoCompleteHook.SDK_OnLoad(error,sizeof(error),false));assert(configs.loads==configs.closes);
     void *handle=nullptr;openFailures=2;assert(!ResolveDedicatedLibrary(error,sizeof(error),&handle));
     openFailures=1;assert(ResolveDedicatedLibrary(error,sizeof(error),&handle));ReleaseDedicatedLibrary(handle);ReleaseDedicatedLibrary(nullptr);
-    configs.config.value=nullptr;assert(!GetAddressFromKeyValues(&libraryMap,&configs.config,"key"));
-    configs.config.value="";assert(!GetAddressFromKeyValues(&libraryMap,&configs.config,"key"));
+    configs.config.value=nullptr;assert(!g_AutoCompleteHook.SDK_OnLoad(error,sizeof(error),false));
+    assert(strstr(error,"CTextConsole::ReceiveTab_lin") && strstr(error,"selector is missing"));
+    configs.config.value="";assert(!g_AutoCompleteHook.SDK_OnLoad(error,sizeof(error),false));
+    assert(strstr(error,"selector is empty"));
     configs.config.value="\\x41\\x00";libraryMap.l_addr=0x8000;
-    assert(GetAddressFromKeyValues(&libraryMap,&configs.config,"key")==memory.result);
+    assert(ResolveDedicatedSelector(&libraryMap,configs.config.value)==memory.result);
     assert(memory.pattern==std::string("A\0",2) && memory.base==reinterpret_cast<void *>(0x8000));
     configs.config.value="@ReceiveTab";memory.result=nullptr;assert(!EnableReceiveTabDetour(&libraryMap,&configs.config,error,sizeof(error)));
+    assert(strstr(error,"did not match the binary"));
     memory.result=reinterpret_cast<void *>(0x1234);CDetourManager::create=false;assert(!EnableReceiveTabDetour(&libraryMap,&configs.config,error,sizeof(error)));
     CDetourManager::create=true;assert(g_AutoCompleteHook.SDK_OnLoad(error,sizeof(error),false));assert(receiveTab->enabled);
     assert(registrations==1 && configs.closes>=1 && closeCalls>=2);

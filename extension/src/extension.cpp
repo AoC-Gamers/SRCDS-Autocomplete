@@ -292,10 +292,9 @@ const char *GetMatchKindLabel(int kind)
 }
 }
 
-void *GetAddressFromKeyValues(void *pBaseAddr, IGameConfig *pGameConfig, const char *key)
+static void *ResolveDedicatedSelector(void *pBaseAddr, const char *value)
 {
-	const char *value = pGameConfig->GetKeyValue(key);
-	if (!value)
+	if (!value || !*value)
 		return nullptr;
 
 	// Got a symbol here.
@@ -337,11 +336,13 @@ bool AutoCompleteHook::SDK_OnLoad(char *error, size_t maxlength, bool late)
 #endif
 
 	IGameConfig *pGameConfig = nullptr;
-	char conf_error[255];
+	char conf_error[255]{};
 	if (!gameconfs->LoadGameConfigFile("autocomplete.games", &pGameConfig, conf_error, sizeof(conf_error)))
 	{
-		ke::SafeSprintf(error, maxlength, "Could not read autocomplete.games gamedata: %s", conf_error);
-		gameconfs->CloseGameConfigFile(pGameConfig);
+		ke::SafeSprintf(error, maxlength, "Could not load gamedata/autocomplete.games.txt: %s", conf_error);
+		META_CONPRINTF("[SRCDS-Autocomplete] %s\n", error);
+		if (pGameConfig)
+			gameconfs->CloseGameConfigFile(pGameConfig);
 		return false;
 	}
 
@@ -357,7 +358,10 @@ bool AutoCompleteHook::SDK_OnLoad(char *error, size_t maxlength, bool late)
 	ReleaseDedicatedLibrary(dedicatedHandle);
 	gameconfs->CloseGameConfigFile(pGameConfig);
 	if (!ok)
+	{
+		META_CONPRINTF("[SRCDS-Autocomplete] %s\n", error);
 		return false;
+	}
 
 	ConVar_Register(0, this);
 	return ok;
@@ -529,7 +533,12 @@ static bool GetManualFileSuggestions(const char *partial, CUtlVector<const char 
 
 static void Echo(CTextConsole *tc, const char *msg)
 {
+#ifdef _LINUX
+	// CTextConsoleUnix::Echo reads the string through a mutable pointer.
+	tc->Echo(const_cast<char *>(msg));
+#else
 	tc->Echo(msg);
+#endif
 }
 
 static bool ResolveDedicatedLibrary(char *error, size_t maxlength, void **dedicatedHandle)
@@ -570,18 +579,26 @@ static void ReleaseDedicatedLibrary(void *dedicatedHandle)
 
 static bool EnableReceiveTabDetour(void *dedicatedHandle, IGameConfig *gameConfig, char *error, size_t maxlength)
 {
-	// This signature is the single runtime integration point we keep for L4D2.
-	void *receiveTabAddr = GetAddressFromKeyValues(dedicatedHandle, gameConfig, "CTextConsole::ReceiveTab" KEY_SUFFIX);
-	if (!receiveTabAddr)
+	constexpr char key[] = "CTextConsole::ReceiveTab" KEY_SUFFIX;
+#ifdef WIN32
+	constexpr char context[] = "windows, dedicated.dll";
+#else
+	constexpr char context[] = "linux, dedicated_srv.so/dedicated.so";
+#endif
+	const char *selector = gameConfig->GetKeyValue(key);
+	void *address = ResolveDedicatedSelector(dedicatedHandle, selector);
+	if (!address)
 	{
-		ke::SafeStrcpy(error, maxlength, "Failed to find CTextConsole::ReceiveTab symbol in dedicated library");
+		ke::SafeSprintf(error, maxlength, "autocomplete.games.txt Keys \"%s\" [%s]: %s", key, context,
+			!selector ? "selector is missing from the loaded gamedata" :
+			!*selector ? "selector is empty" : "configured selector did not match the binary");
 		return false;
 	}
 
-	receiveTab = DETOUR_CREATE_MEMBER(DetourReceiveTab, receiveTabAddr);
+	receiveTab = DETOUR_CREATE_MEMBER(DetourReceiveTab, address);
 	if (!receiveTab)
 	{
-		ke::SafeStrcpy(error, maxlength, "Failed to create detour for CTextConsole::ReceiveTab in dedicated library");
+		ke::SafeSprintf(error, maxlength, "autocomplete.games.txt Keys \"%s\" [%s]: could not create detour", key, context);
 		return false;
 	}
 
